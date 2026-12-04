@@ -116,6 +116,13 @@ test('CI builds with the release pins and checks the bundle it uploads', () => {
   assert.match(workflow('ci.yml'), /check-version\.mjs --pbw build\/companion-memory\.pbw[\s\S]+upload-artifact/);
 });
 
+test('the release workflow only drafts pre-releases', () => {
+  const commands = workflow('release.yml').replace(/\\\n\s*/g, '').match(/gh release create .+/g);
+  assert.equal(commands.length, 1);
+  assert.match(commands[0], / --draft /);
+  assert.match(commands[0], / --prerelease /);
+});
+
 // Runs scripts/build-modern.sh with a stand-in for the SDK and returns the project it generated.
 function generatedProject(t, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pebble-build-'));

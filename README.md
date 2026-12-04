@@ -206,9 +206,10 @@ Bump `version` in `package.json`, `versionLabel` in `appinfo.json` and `APP_VERS
 | Dry run | What happens |
 |---|---|
 | Ticked (default) | Tests, builds every platform, checks the version inside the bundle, uploads the `.pbw` as an artifact. |
-| Unticked | The same, then a **draft** GitHub release `vX.Y.Z` with `companion-memory-X.Y.Z.pbw`. It refuses if that tag or release exists. |
+| Unticked | The same, then a **draft** GitHub pre-release `vX.Y.Z` with `companion-memory-X.Y.Z.pbw`. It refuses if that tag or release exists. |
 
 Publishing the draft and uploading to the Rebble store are done by hand ([listing copy](docs/appstore-listing.md)).
+It stays a pre-release when published unless you untick that; do so once it has been tried on a watch.
 **There are no secrets to add:** the draft uses the run's own `GITHUB_TOKEN`, and Pebble bundles are not
 code-signed.
 

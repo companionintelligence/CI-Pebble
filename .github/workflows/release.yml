@@ -1,7 +1,8 @@
 name: Release
 
 # Builds the watch app, checks that the sources and the built bundle agree on the version, and
-# uploads the .pbw. With "dry run" unticked it also attaches that .pbw to a DRAFT GitHub release.
+# uploads the .pbw. With "dry run" unticked it also attaches that .pbw to a DRAFT GitHub release,
+# marked as a pre-release because nothing here tries it on a watch.
 # Publishing the draft and uploading to the Rebble store stay manual (docs/appstore-listing.md).
 #
 # Manual dispatch only. No repository secrets: the draft uses the run's own GITHUB_TOKEN, and
@@ -15,7 +16,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: "Only build and check. Untick to create a draft GitHub release with the .pbw."
+        description: "Only build and check. Untick to create a draft GitHub pre-release with the .pbw."
         required: false
         type: boolean
         default: true
@@ -93,7 +94,7 @@ jobs:
             if [ "$DRY_RUN" = "true" ]; then
               echo "- Not published: this was a dry run. The .pbw is in this run's artifacts."
             else
-              echo "- The draft-release job attaches the .pbw to a draft GitHub release."
+              echo "- The draft-release job attaches the .pbw to a draft GitHub pre-release."
             fi
             echo "- The Rebble store upload is manual."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -136,6 +137,6 @@ jobs:
             echo "- sha256: $(sha256sum "$file" | cut -d' ' -f1)"
             echo "- Not tested on a watch by this workflow."
           } > notes.md
-          gh release create "$tag" "$file" --repo "$GITHUB_REPOSITORY" --draft \
+          gh release create "$tag" "$file" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
             --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
-          echo "Created draft release $tag. Nothing is public until it is published." >> "$GITHUB_STEP_SUMMARY"
+          echo "Created draft pre-release $tag. Nothing is public until it is published." >> "$GITHUB_STEP_SUMMARY"
