@@ -5,10 +5,11 @@
 #
 # The repo keeps the classic appinfo.json layout (src/c, src/js) because that is what
 # CloudPebble's GitHub sync reads. The current SDK builds package.json projects, so this
-# generates a throwaway one from appinfo.json, compiles for every target platform with the
-# SDK's own -Werror flags, and copies the bundle out. Needs `pebble` (uv tool install pebble-tool)
-# and an installed SDK (pebble sdk install latest). Prints the work dir on stderr; the build tree
-# stays there so scripts/emulator-shots.sh can install from it (set PBW_WORK to reuse one).
+# generates a throwaway one from appinfo.json (the version comes from package.json), compiles
+# for every target platform with the SDK's own -Werror flags, and copies the bundle out.
+# Needs `pebble` (uv tool install pebble-tool) and an installed SDK (pebble sdk install latest).
+# Prints the work dir on stderr; the build tree stays there so scripts/emulator-shots.sh can
+# install from it (set PBW_WORK to reuse one).
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$REPO/build/companion-memory.pbw}"
@@ -18,10 +19,11 @@ rm -rf "$W/proj" && mkdir -p "$W"
 rm -rf "$W/proj/src" && mkdir -p "$W/proj/src/pkjs"
 cp -r "$REPO/src/c" "$W/proj/src/c"
 cp "$REPO/src/js/pebble-js-app.js" "$W/proj/src/pkjs/index.js"
-python3 - "$REPO/appinfo.json" "$W/proj/package.json" <<'PY'
+python3 - "$REPO/appinfo.json" "$W/proj/package.json" "$REPO/package.json" <<'PY'
 import json, sys
 a = json.load(open(sys.argv[1]))
-pkg = {"name": "ci-pebble", "author": a["companyName"], "version": "1.0.0", "keywords": ["pebble-app"],
+version = json.load(open(sys.argv[3]))["version"]
+pkg = {"name": "ci-pebble", "author": a["companyName"], "version": version, "keywords": ["pebble-app"],
        "private": True, "dependencies": {},
        "pebble": {"displayName": a["shortName"], "uuid": a["uuid"], "sdkVersion": a["sdkVersion"],
                   "enableMultiJS": True, "targetPlatforms": a["targetPlatforms"], "watchapp": a["watchapp"],
