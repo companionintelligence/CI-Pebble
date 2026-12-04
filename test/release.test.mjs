@@ -1,9 +1,10 @@
-// scripts/check-version.mjs against this tree and against hand-made bundles.
-// No dependencies: `node --test test/` (the bundle cases use the system zip and unzip).
+// scripts/check-version.mjs against this tree and against hand-made bundles, and the build script.
+// No dependencies: `node --test test/` (the bundle cases use the system zip and unzip, the build
+// script case bash and python3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -103,4 +104,33 @@ test('a manifestVersion 2 bundle needs usesPermissions, or the companion is offl
   assert.throws(bundle(t, { info: { manifestVersion: 2, usesPermissions: [] } }), /usesPermissions/);
   bundle(t, { info: { manifestVersion: 2, usesPermissions: ['declared'] } })();
   bundle(t, { info: { manifestVersion: 1 } })();
+});
+
+// Runs scripts/build-modern.sh with a stand-in for the SDK and returns the project it generated.
+function generatedProject(t, extra = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'pebble-build-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const sub of ['bin', 'scripts', 'src/c', 'src/js']) mkdirSync(join(dir, sub), { recursive: true });
+  copyFileSync(join(ROOT, 'scripts/build-modern.sh'), join(dir, 'scripts/build-modern.sh'));
+  const appinfo = JSON.parse(readFileSync(join(ROOT, 'appinfo.json'), 'utf8'));
+  writeFileSync(join(dir, 'appinfo.json'), JSON.stringify({ ...appinfo, ...extra }));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '1.2.3' }));
+  writeFileSync(join(dir, 'src/js/pebble-js-app.js'), '// companion\n');
+  writeFileSync(join(dir, 'bin/pebble'),
+    '#!/bin/sh\ncase "$1" in\n  new-project) mkdir -p "$2" ;;\n  build) mkdir -p build && : > build/proj.pbw ;;\nesac\n',
+    { mode: 0o755 });
+  execFileSync('bash', [join(dir, 'scripts/build-modern.sh'), join(dir, 'out.pbw')], {
+    env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, PBW_WORK: join(dir, 'work') },
+    stdio: 'pipe',
+  });
+  return JSON.parse(readFileSync(join(dir, 'work/proj/package.json'), 'utf8'));
+}
+
+test('the build takes its version from package.json and passes declared permissions on', (t) => {
+  const plain = generatedProject(t);
+  assert.equal(plain.version, '1.2.3');
+  assert.ok(!('manifestVersion' in plain.pebble) && !('usesPermissions' in plain.pebble), 'nothing is invented');
+  const declared = generatedProject(t, { manifestVersion: 2, usesPermissions: ['declared'] });
+  assert.equal(declared.pebble.manifestVersion, 2);
+  assert.deepEqual(declared.pebble.usesPermissions, ['declared']);
 });

@@ -67,7 +67,7 @@ export function checkBundle(pbw, source) {
   }
   if (names.includes('pebble-js-app.js') && info.manifestVersion >= 2 && !info.usesPermissions?.length) {
     fail('manifestVersion 2 bundle with no usesPermissions: on the phone the companion could not reach ' +
-      'the network. Build with the SDK release.yml pins, or declare usesPermissions');
+      'the network. Build with the SDK release.yml pins, or declare usesPermissions in appinfo.json');
   }
 }
 

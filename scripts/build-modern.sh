@@ -5,9 +5,10 @@
 #
 # The repo keeps the classic appinfo.json layout (src/c, src/js) because that is what
 # CloudPebble's GitHub sync reads. The current SDK builds package.json projects, so this
-# generates a throwaway one from appinfo.json (the version comes from package.json), compiles
-# for every target platform with the SDK's own -Werror flags, and copies the bundle out.
-# Needs `pebble` (uv tool install pebble-tool) and an installed SDK (pebble sdk install latest).
+# generates a throwaway one from appinfo.json (the version comes from package.json; any
+# manifestVersion and usesPermissions are passed through), compiles for every target platform
+# with the SDK's own -Werror flags, and copies the bundle out.
+# Needs `pebble` (pebble-tool) and an installed SDK; the README names the pinned pair.
 # Prints the work dir on stderr; the build tree stays there so scripts/emulator-shots.sh can
 # install from it (set PBW_WORK to reuse one).
 set -euo pipefail
@@ -29,6 +30,7 @@ pkg = {"name": "ci-pebble", "author": a["companyName"], "version": version, "key
                   "enableMultiJS": True, "targetPlatforms": a["targetPlatforms"], "watchapp": a["watchapp"],
                   "capabilities": a["capabilities"], "messageKeys": list(a["appKeys"].keys()),
                   "resources": a["resources"]}}
+pkg["pebble"].update({k: a[k] for k in ("manifestVersion", "usesPermissions") if k in a})
 json.dump(pkg, open(sys.argv[2], "w"), indent=2)
 PY
 [ -d "$REPO/resources" ] && cp -r "$REPO/resources" "$W/proj/resources"
