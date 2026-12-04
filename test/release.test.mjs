@@ -106,6 +106,16 @@ test('a manifestVersion 2 bundle needs usesPermissions, or the companion is offl
   bundle(t, { info: { manifestVersion: 1 } })();
 });
 
+const workflow = (file) => readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
+
+test('CI builds with the release pins and checks the bundle it uploads', () => {
+  const pins = (file) => workflow(file).match(/^ +PEBBLE_(TOOL|SDK)_VERSION: .+$/gm).map((line) => line.trim());
+  assert.equal(pins('release.yml').length, 2);
+  assert.deepEqual(pins('ci.yml'), pins('release.yml'));
+  assert.doesNotMatch(workflow('ci.yml'), /sdk install latest/);
+  assert.match(workflow('ci.yml'), /check-version\.mjs --pbw build\/companion-memory\.pbw[\s\S]+upload-artifact/);
+});
+
 // Runs scripts/build-modern.sh with a stand-in for the SDK and returns the project it generated.
 function generatedProject(t, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pebble-build-'));

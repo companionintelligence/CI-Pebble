@@ -29,8 +29,8 @@ concurrency:
 env:
   # The pair that built the published v1.0.0 bundle. SDK 4.44 builds manifestVersion 2 bundles, in
   # which a companion that declares no usesPermissions cannot reach the network on the phone;
-  # scripts/check-version.mjs refuses such a bundle. Before moving these, declare usesPermissions
-  # and try the result on a phone and a watch.
+  # scripts/check-version.mjs refuses such a bundle. Before moving these (here and in ci.yml),
+  # declare usesPermissions in appinfo.json and try the result on a phone and a watch.
   PEBBLE_TOOL_VERSION: "5.1.1"
   PEBBLE_SDK_VERSION: "4.33.1"
 

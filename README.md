@@ -132,8 +132,8 @@ curl -X POST https://your-memory.example/api/memory/recall \
 and press Compile. Or locally:
 
 ```bash
-uv tool install pebble-tool
-pebble sdk install latest
+uv tool install --python 3.12 pebble-tool==5.1.1
+pebble sdk install 4.33.1    # newer SDKs cut the phone app off the network, see Releasing
 npm run build
 ```
 
@@ -172,7 +172,7 @@ The settings page says which of these your key can do, so nothing fails quietly.
 
 ```bash
 npm test                 # the companion against a fake Pebble, XHR and storage; the site; the version check
-npm run build            # compile for every platform with the current SDK, into build/
+npm run build            # compile for every platform with the installed SDK, into build/
 npm run shots            # boot each emulator and capture real screenshots
 npm run brand:check      # fail if a brand-derived file has drifted from the pinned canon
 npm run check:version    # fail if package.json, appinfo.json and the companion disagree on the version
@@ -216,10 +216,10 @@ The website names the version too, and the release check leaves it alone: the si
 After the store upload, update `site-src/index.template.html` (page text and `softwareVersion`), `site/llms.txt`
 and `test/site.test.mjs`, then run `npm run brand:sync`.
 
-The release builds with pebble-tool 5.1.1 and Pebble SDK 4.33.1, the pair that built v1.0.0. SDK 4.44 builds
-manifestVersion 2 bundles, in which the phone companion can reach the network only if the app declares
-`usesPermissions`. This app does not yet, so the release check refuses such a bundle. The `CI` workflow and
-`pebble sdk install latest` still take the newest SDK.
+The `Release` and `CI` workflows build with pebble-tool 5.1.1 and Pebble SDK 4.33.1, the pair that built
+v1.0.0. SDK 4.44 builds manifestVersion 2 bundles, in which the phone companion can reach the network only if
+the app declares `usesPermissions`. This app does not yet, so both workflows refuse such a bundle. When
+`appinfo.json` has `usesPermissions` or `manifestVersion`, the build passes it on.
 
 ## Troubleshooting
 
