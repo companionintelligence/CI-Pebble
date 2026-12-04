@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-version.mjs: every place that states the app's version must agree.
+ * check-version.mjs: the version the app ships must be stated the same way everywhere it ships from.
  *
  *   node scripts/check-version.mjs [X.Y.Z] [--pbw build/companion-memory.pbw]
  *
