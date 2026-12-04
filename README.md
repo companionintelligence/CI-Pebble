@@ -138,7 +138,7 @@ npm run build
 ```
 
 **3. Install it.** Send the build to your watch from CloudPebble, or try it in the emulator first:
-`pebble install --emulator basalt`.
+`pebble install --emulator basalt build/companion-memory.pbw`.
 
 **4. Connect your Memory.** In the Pebble phone app, open Companion Memory settings, enter your Memory
 URL and the key, and save. The app checks the connection and lists what works.
