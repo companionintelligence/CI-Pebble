@@ -1,0 +1,141 @@
+name: Release
+
+# Builds the watch app, checks that the sources and the built bundle agree on the version, and
+# uploads the .pbw. With "dry run" unticked it also attaches that .pbw to a DRAFT GitHub release.
+# Publishing the draft and uploading to the Rebble store stay manual (docs/appstore-listing.md).
+#
+# Manual dispatch only. No repository secrets: the draft uses the run's own GITHUB_TOKEN, and
+# Pebble bundles are not code-signed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, X.Y.Z, as in package.json"
+        required: true
+        type: string
+      dry_run:
+        description: "Only build and check. Untick to create a draft GitHub release with the .pbw."
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: pebble-release
+  cancel-in-progress: false
+
+env:
+  # The pair that built the published v1.0.0 bundle. SDK 4.44 builds manifestVersion 2 bundles, in
+  # which a companion that declares no usesPermissions cannot reach the network on the phone;
+  # scripts/check-version.mjs refuses such a bundle. Before moving these, declare usesPermissions
+  # and try the result on a phone and a watch.
+  PEBBLE_TOOL_VERSION: "5.1.1"
+  PEBBLE_SDK_VERSION: "4.33.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The requested version matches the sources
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/check-version.mjs "$VERSION"
+      # The watch app's own tests. test/site.test.mjs belongs to the website, not to this bundle.
+      - name: Companion and release tests
+        run: node --test test/companion.test.mjs test/release.test.mjs
+      - name: Brand files match the pinned canon
+        run: npm run brand:check
+      - uses: astral-sh/setup-uv@v5
+      - name: Install the pinned Pebble SDK
+        run: |
+          uv tool install --python 3.12 "pebble-tool==$PEBBLE_TOOL_VERSION"
+          pebble sdk install "$PEBBLE_SDK_VERSION"
+      - name: Build for every platform
+        run: npm run build
+      - name: The built bundle matches the sources
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/check-version.mjs "$VERSION" --pbw build/companion-memory.pbw
+      - name: Name the bundle after its version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir -p dist
+          cp build/companion-memory.pbw "dist/companion-memory-$VERSION.pbw"
+      - name: Upload the watch app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: companion-memory-pbw
+          path: dist/*.pbw
+          if-no-files-found: error
+      - name: Say what was and was not done
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          {
+            echo "## Companion Memory for Pebble $VERSION"
+            echo
+            echo "Built with pebble-tool $PEBBLE_TOOL_VERSION and Pebble SDK $PEBBLE_SDK_VERSION."
+            echo
+            (cd dist && sha256sum -- *.pbw) | sed 's/^/    /'
+            echo
+            echo "- Not signed: Pebble bundles carry no code signature."
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "- Not published: this was a dry run. The .pbw is in this run's artifacts."
+            else
+              echo "- The draft-release job attaches the .pbw to a draft GitHub release."
+            fi
+            echo "- The Rebble store upload is manual."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  draft-release:
+    needs: build
+    if: inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion-memory-pbw
+          path: dist
+      - name: Attach the .pbw to a new draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::warning::Not published: this run was given no GITHUB_TOKEN."
+            exit 0
+          fi
+          tag="v$VERSION"
+          file="dist/companion-memory-$VERSION.pbw"
+          # A draft has no tag yet, so look at releases and tags both. Never touch an existing one.
+          releases="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')"
+          refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')"
+          if grep -Fxq -- "$tag" <<<"$releases" || grep -Fxq -- "refs/tags/$tag" <<<"$refs"; then
+            echo "::error::$tag already exists as a tag or a release (drafts count). Bump the version, or delete the old draft."
+            exit 1
+          fi
+          {
+            echo "Companion Memory for Pebble $VERSION."
+            echo
+            echo "- Built from $GITHUB_SHA with pebble-tool $PEBBLE_TOOL_VERSION and Pebble SDK $PEBBLE_SDK_VERSION."
+            echo "- sha256: $(sha256sum "$file" | cut -d' ' -f1)"
+            echo "- Not tested on a watch by this workflow."
+          } > notes.md
+          gh release create "$tag" "$file" --repo "$GITHUB_REPOSITORY" --draft \
+            --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
+          echo "Created draft release $tag. Nothing is public until it is published." >> "$GITHUB_STEP_SUMMARY"

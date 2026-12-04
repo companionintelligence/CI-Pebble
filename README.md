@@ -171,10 +171,11 @@ The settings page says which of these your key can do, so nothing fails quietly.
 ## Development
 
 ```bash
-npm test                 # 17 tests: the real companion running against a fake Pebble, XHR and storage
+npm test                 # the companion against a fake Pebble, XHR and storage; the site; the version check
 npm run build            # compile for every platform with the current SDK, into build/
 npm run shots            # boot each emulator and capture real screenshots
 npm run brand:check      # fail if a brand-derived file has drifted from the pinned canon
+npm run check:version    # fail if package.json and appinfo.json disagree on the version
 ```
 
 | Path | What lives there |
@@ -195,6 +196,25 @@ warnings, all from the generated brand block in the companion.
 
 **Builds.** The repository keeps the classic `appinfo.json` layout because CloudPebble's GitHub sync reads it.
 `scripts/build-modern.sh` adapts it to the current SDK on the fly, with the SDK's own `-Werror` flags.
+
+## Releasing
+
+Bump `version` in `package.json` and `versionLabel` in `appinfo.json`, then run the **Release** workflow
+(Actions, Release, Run workflow) with that version.
+
+| Dry run | What happens |
+|---|---|
+| Ticked (default) | Tests, builds every platform, checks the version inside the bundle, uploads the `.pbw` as an artifact. |
+| Unticked | The same, then a **draft** GitHub release `vX.Y.Z` with `companion-memory-X.Y.Z.pbw`. It refuses if that tag or release exists. |
+
+Publishing the draft and uploading to the Rebble store are done by hand ([listing copy](docs/appstore-listing.md)).
+**There are no secrets to add:** the draft uses the run's own `GITHUB_TOKEN`, and Pebble bundles are not
+code-signed.
+
+The release builds with pebble-tool 5.1.1 and Pebble SDK 4.33.1, the pair that built v1.0.0. SDK 4.44 builds
+manifestVersion 2 bundles, in which the phone companion can reach the network only if the app declares
+`usesPermissions`. This app does not yet, so the release check refuses such a bundle. The `CI` workflow and
+`pebble sdk install latest` still take the newest SDK.
 
 ## Troubleshooting
 
