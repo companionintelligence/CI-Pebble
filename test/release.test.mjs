@@ -129,12 +129,14 @@ test('a draft release is refused from any branch but main', () => {
 });
 
 // Runs scripts/build-modern.sh with a stand-in for the SDK and returns the project it generated.
+// The manifest is the real appinfo.json without its manifestVersion and usesPermissions, plus
+// `extra`, so the cases below hold whether or not the real file declares them.
 function generatedProject(t, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pebble-build-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const sub of ['bin', 'scripts', 'src/c', 'src/js']) mkdirSync(join(dir, sub), { recursive: true });
   copyFileSync(join(ROOT, 'scripts/build-modern.sh'), join(dir, 'scripts/build-modern.sh'));
-  const appinfo = JSON.parse(readFileSync(join(ROOT, 'appinfo.json'), 'utf8'));
+  const { manifestVersion, usesPermissions, ...appinfo } = JSON.parse(readFileSync(join(ROOT, 'appinfo.json'), 'utf8'));
   writeFileSync(join(dir, 'appinfo.json'), JSON.stringify({ ...appinfo, ...extra }));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '1.2.3' }));
   writeFileSync(join(dir, 'src/js/pebble-js-app.js'), '// companion\n');
