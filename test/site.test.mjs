@@ -20,6 +20,9 @@ const anchors = (html) => [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map
 }));
 const links = anchors(home);
 const to = (href) => links.filter((l) => l.href === href);
+// Where the home page sends buyers (urls.coreProduct in vendor/brand/copy.json) and its Discord invite.
+const CORE = 'https://ci.computer/store/p/core';
+const DISCORD = 'https://discord.com/invite/yQp9hwpzAa';
 
 test('the header logo and the footer link back to ci.computer', () => {
   const brand = links.filter((l) => /class="brand"/.test(l.attrs));
@@ -32,13 +35,13 @@ test('the header logo and the footer link back to ci.computer', () => {
   assert.ok(anchors(footer).some((l) => l.href === 'https://ci.computer' && l.text === 'Companion Intelligence'));
 });
 
-test('Buy callout: "Buy Companion Core" links to ci.computer/core in the header, hero, needs band and footer', () => {
-  const buy = to('https://ci.computer/core');
+test('Buy callout: "Buy Companion Core" links to the Core product page in the header, hero, needs band and footer', () => {
+  const buy = to(CORE);
   assert.ok(buy.length >= 4, `found ${buy.length}`);
   for (const l of buy) assert.equal(l.text, 'Buy Companion Core');
-  assert.ok(!links.some((l) => /\/store\/p\/core/.test(l.href || '')), 'use /core exactly as written, not the store path');
-  assert.match(home.slice(0, home.indexOf('<main')), /href="https:\/\/ci\.computer\/core"/, 'a Buy button sits in the header');
-  assert.match(home.slice(home.indexOf('class="hero"'), home.indexOf('id="need"')), /href="https:\/\/ci\.computer\/core"/, 'and in the hero');
+  assert.ok(links.filter((l) => l.text === 'Buy Companion Core').every((l) => l.href === CORE), 'every Buy button goes to the same page');
+  assert.ok(home.slice(0, home.indexOf('<main')).includes(`href="${CORE}"`), 'a Buy button sits in the header');
+  assert.ok(home.slice(home.indexOf('class="hero"'), home.indexOf('id="need"')).includes(`href="${CORE}"`), 'and in the hero');
 });
 
 test('Download callout: "Download Companion" links to ci.computer/download in the hero, needs band and footer', () => {
@@ -54,7 +57,7 @@ test('Docs links go to the matching docs page; API keys and the privacy policy a
   assert.ok(to(docs + '#roadmap').length === 1, 'the roadmap link goes to the docs page');
   assert.ok(to('https://docs.ci.computer/docs/connect/api-keys').length === 1);
   assert.ok(to('https://ci.computer/privacy-policy').length >= 2);
-  assert.ok(to('https://ci.computer/gg').length >= 2, 'Discord, for feedback');
+  assert.ok(to(DISCORD).length >= 2, 'Discord, for feedback');
 });
 
 test('the only repository link is the public CI-Pebble source', () => {
@@ -135,12 +138,13 @@ test('404 page links back to ci.computer and to the home page', () => {
 });
 
 test('every user-facing page (home and 404) carries Buy, Download and Docs links, in the same tab', () => {
-  const required = [
-    ['https://ci.computer/core', 'Buy Companion Core'],
-    ['https://ci.computer/download', 'Download Companion'],
-    ['https://docs.ci.computer/docs/apps-available/first-party-apps/pebble-os', 'Docs'],
-  ];
-  for (const [name, html] of [['index.html', home], ['404.html', notFound]]) {
+  // The home page is generated and links the product page; the hand-written 404 page uses the /core short link.
+  for (const [name, html, core] of [['index.html', home, CORE], ['404.html', notFound, 'https://ci.computer/core']]) {
+    const required = [
+      [core, 'Buy Companion Core'],
+      ['https://ci.computer/download', 'Download Companion'],
+      ['https://docs.ci.computer/docs/apps-available/first-party-apps/pebble-os', 'Docs'],
+    ];
     const l = anchors(html);
     for (const [href, text] of required) {
       const hit = l.filter((a) => a.href === href);
@@ -148,7 +152,7 @@ test('every user-facing page (home and 404) carries Buy, Download and Docs links
       assert.ok(hit.some((a) => a.text === text), `${name}: a link to ${href} reads "${text}"`);
       assert.ok(hit.every((a) => !/target=/.test(a.attrs)), `${name}: ${href} opens in the same tab`);
     }
-    assert.ok(!l.some((a) => /\/store\/p\/core/.test(a.href || '')), `${name}: use /core exactly as written`);
+    assert.ok(l.filter((a) => a.text === 'Buy Companion Core').every((a) => a.href === core), `${name}: every Buy link goes to ${core}`);
   }
 });
 
