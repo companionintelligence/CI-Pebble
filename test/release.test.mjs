@@ -123,6 +123,11 @@ test('the release workflow only drafts pre-releases', () => {
   assert.match(commands[0], / --prerelease /);
 });
 
+test('a draft release is refused from any branch but main', () => {
+  assert.match(workflow('release.yml'),
+    /if: inputs\.dry_run == false && github\.ref != 'refs\/heads\/main'\n +run: \|\n +echo "::error::Draft releases are cut from main only"\n +exit 1\n/);
+});
+
 // Runs scripts/build-modern.sh with a stand-in for the SDK and returns the project it generated.
 function generatedProject(t, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pebble-build-'));

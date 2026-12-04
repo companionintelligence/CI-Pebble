@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: "Only build and check. Untick to create a draft GitHub pre-release with the .pbw."
+        description: "Only build and check. Untick (on main) to create a draft GitHub pre-release with the .pbw."
         required: false
         type: boolean
         default: true
@@ -42,6 +42,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Fails here, visibly, rather than skipping the draft job: publishing a draft cut from
+      # another branch would tag and release unmerged code.
+      - name: Draft releases are cut from main only
+        if: inputs.dry_run == false && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Draft releases are cut from main only"
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
