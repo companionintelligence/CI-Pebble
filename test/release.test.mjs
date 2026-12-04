@@ -12,11 +12,13 @@ import { checkBundle, checkSource } from '../scripts/check-version.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PLATFORMS = ['aplite', 'basalt'];
 
-function tree(t, { version = '1.2.0', label = '1.2' } = {}) {
+function tree(t, { version = '1.2.0', label = '1.2', reported = label } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pebble-release-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ version }));
   writeFileSync(join(dir, 'appinfo.json'), JSON.stringify({ versionLabel: label, uuid: 'u-1', targetPlatforms: PLATFORMS }));
+  mkdirSync(join(dir, 'src/js'), { recursive: true });
+  writeFileSync(join(dir, 'src/js/pebble-js-app.js'), `var DEVICE_TYPE = 'smartwatch';\nvar APP_VERSION = '${reported}';\n`);
   return dir;
 }
 
@@ -56,6 +58,16 @@ test('appinfo.json agrees in full or as X.Y', (t) => {
   for (const label of ['1.3', '1.2.0', '1']) {
     assert.throws(() => checkSource(tree(t, { version: '1.2.3', label })), /versionLabel/);
   }
+});
+
+test('the version the companion reports to Memory agrees too', (t) => {
+  checkSource(tree(t, { version: '1.2.3', label: '1.2', reported: '1.2.3' }));
+  for (const reported of ['1.0', '1.2.0']) {
+    assert.throws(() => checkSource(tree(t, { version: '1.2.3', label: '1.2', reported })), /APP_VERSION/);
+  }
+  const dir = tree(t);
+  writeFileSync(join(dir, 'src/js/pebble-js-app.js'), '// no constant\n');
+  assert.throws(() => checkSource(dir), /has no line var APP_VERSION/);
 });
 
 test('versions the watch cannot hold are refused', (t) => {

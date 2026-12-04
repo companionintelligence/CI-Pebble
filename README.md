@@ -175,7 +175,7 @@ npm test                 # the companion against a fake Pebble, XHR and storage;
 npm run build            # compile for every platform with the current SDK, into build/
 npm run shots            # boot each emulator and capture real screenshots
 npm run brand:check      # fail if a brand-derived file has drifted from the pinned canon
-npm run check:version    # fail if package.json and appinfo.json disagree on the version
+npm run check:version    # fail if package.json, appinfo.json and the companion disagree on the version
 ```
 
 | Path | What lives there |
@@ -199,7 +199,8 @@ warnings, all from the generated brand block in the companion.
 
 ## Releasing
 
-Bump `version` in `package.json` and `versionLabel` in `appinfo.json`, then run the **Release** workflow
+Bump `version` in `package.json`, `versionLabel` in `appinfo.json` and `APP_VERSION` in
+`src/js/pebble-js-app.js` (what the phone reports to Memory), then run the **Release** workflow
 (Actions, Release, Run workflow) with that version.
 
 | Dry run | What happens |
@@ -210,6 +211,10 @@ Bump `version` in `package.json` and `versionLabel` in `appinfo.json`, then run 
 Publishing the draft and uploading to the Rebble store are done by hand ([listing copy](docs/appstore-listing.md)).
 **There are no secrets to add:** the draft uses the run's own `GITHUB_TOKEN`, and Pebble bundles are not
 code-signed.
+
+The website names the version too, and the release check leaves it alone: the site describes what the store has.
+After the store upload, update `site-src/index.template.html` (page text and `softwareVersion`), `site/llms.txt`
+and `test/site.test.mjs`, then run `npm run brand:sync`.
 
 The release builds with pebble-tool 5.1.1 and Pebble SDK 4.33.1, the pair that built v1.0.0. SDK 4.44 builds
 manifestVersion 2 bundles, in which the phone companion can reach the network only if the app declares

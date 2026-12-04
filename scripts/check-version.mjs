@@ -4,11 +4,12 @@
  *
  *   node scripts/check-version.mjs [X.Y.Z] [--pbw build/companion-memory.pbw]
  *
- * package.json holds the release version. appinfo.json (the manifest CloudPebble reads) must
- * match it, either in full or as X.Y. Given X.Y.Z, both must be that release. With --pbw the
- * built bundle is checked too: its appinfo.json, the version bytes in each platform binary, and
- * that the phone companion is not cut off from the network (newer SDKs build manifestVersion 2
- * bundles, whose JavaScript only reaches it with usesPermissions).
+ * package.json holds the release version. appinfo.json (the manifest CloudPebble reads) and
+ * APP_VERSION in the phone companion (what it reports to Memory) must match it, either in full
+ * or as X.Y. Given X.Y.Z, that must be the release. With --pbw the built bundle is checked too:
+ * its appinfo.json, the version bytes in each platform binary, and that the phone companion is
+ * not cut off from the network (newer SDKs build manifestVersion 2 bundles, whose JavaScript
+ * only reaches it with usesPermissions).
  * Node built-ins only; --pbw also needs `unzip`.
  */
 import { execFileSync } from 'node:child_process';
@@ -18,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const COMPANION = 'src/js/pebble-js-app.js';
 
 function fail(message) {
   throw new Error(message);
@@ -33,9 +35,14 @@ export function checkSource(root = ROOT, wanted) {
   if (major > 255 || minor > 255) fail(`package.json version "${version}": X and Y must be 255 or less`);
   if (wanted !== undefined && wanted !== version) fail(`asked for "${wanted}", but package.json says ${version}`);
   const appinfo = readJson(join(root, 'appinfo.json'));
+  // The companion ships inside the bundle and sends this when it registers the watch.
+  const reported = /^var APP_VERSION = '([^']*)';/m.exec(readFileSync(join(root, COMPANION), 'utf8'))?.[1]
+    ?? fail(`${COMPANION} has no line var APP_VERSION = '...';`);
   const short = `${major}.${minor}`;
-  if (appinfo.versionLabel !== version && appinfo.versionLabel !== short) {
-    fail(`appinfo.json versionLabel "${appinfo.versionLabel}" does not match ${version} (use "${short}" or "${version}")`);
+  for (const [where, label] of [['appinfo.json versionLabel', appinfo.versionLabel], [`${COMPANION} APP_VERSION`, reported]]) {
+    if (label !== version && label !== short) {
+      fail(`${where} "${label}" does not match ${version} (use "${short}" or "${version}")`);
+    }
   }
   return { version, major, minor, appinfo };
 }

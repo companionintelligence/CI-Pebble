@@ -68,7 +68,7 @@ var POSITION_STATS_PATH = '/api/position/stats';
 /* ---- This app's identity when it registers as a Device -------------------- */
 var DEVICE_TYPE = 'smartwatch';
 var DEVICE_NAME = 'Pebble Watch';
-/* Keep in sync with appinfo.json "versionLabel". */
+/* Bump with package.json and appinfo.json; scripts/check-version.mjs checks it. */
 var APP_VERSION = '1.0';
 
 /* ---- memory.recall request limits (mirrors CI-Server's recallSchema) ----- */
