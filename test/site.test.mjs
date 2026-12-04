@@ -84,6 +84,20 @@ test('the page says it is on the Rebble App Store and has not been tested on a w
   assert.doesNotMatch(home, /class="tag">(next|later)</, 'roadmap tags must not read as near-term');
 });
 
+test('the local build commands install the pair the release is built with', () => {
+  const release = readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf8');
+  const pin = (name) => release.match(new RegExp(`^ +${name}: "([\\d.]+)"$`, 'm'))[1];
+  const tool = pin('PEBBLE_TOOL_VERSION');
+  const sdk = pin('PEBBLE_SDK_VERSION');
+  const commands = home.match(/aria-label="Local build commands"><code>([\s\S]*?)<\/code>/)[1];
+  assert.deepEqual(commands.split('\n'),
+    [`uv tool install --python 3.12 pebble-tool==${tool}`, `pebble sdk install ${sdk}`, 'npm run build']);
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, new RegExp(`^uv tool install --python 3\\.12 pebble-tool==${tool.replaceAll('.', '\\.')}$`, 'm'));
+  assert.match(readme, new RegExp(`^pebble sdk install ${sdk.replaceAll('.', '\\.')}\\b`, 'm'));
+  assert.doesNotMatch(home + readme, /sdk install latest/);
+});
+
 test('privacy section separates the app (no analytics) from the website (analytics)', () => {
   assert.match(home, /The app has no analytics and no third party/);
   assert.match(home, /This website, not the app, uses Google Analytics and Cloudflare Web Analytics/);
