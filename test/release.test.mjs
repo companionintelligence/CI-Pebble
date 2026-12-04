@@ -2,8 +2,8 @@
 // No dependencies: `node --test test/` (the bundle cases use the system zip and unzip).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,16 @@ test('appinfo.json agrees in full or as X.Y', (t) => {
   for (const label of ['1.3', '1.2.0', '1']) {
     assert.throws(() => checkSource(tree(t, { version: '1.2.3', label })), /versionLabel/);
   }
+});
+
+test('run through a symlinked path, a wrong version still fails', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pebble-link-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = join(dir, 'check-version.mjs');
+  symlinkSync(join(ROOT, 'scripts/check-version.mjs'), link);
+  const run = spawnSync(process.execPath, [link, '9.9.9'], { encoding: 'utf8' });
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stderr, /asked for "9\.9\.9"/);
 });
 
 test('the version the companion reports to Memory agrees too', (t) => {

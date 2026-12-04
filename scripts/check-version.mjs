@@ -13,7 +13,7 @@
  * Node built-ins only; --pbw also needs `unzip`.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -71,7 +71,9 @@ export function checkBundle(pbw, source) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Compare real paths. Node resolves symlinks in import.meta.url but not in argv, and a run that
+// matched nothing would exit 0 without having checked anything.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const args = process.argv.slice(2);
     const flag = args.indexOf('--pbw');
