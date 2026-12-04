@@ -9,6 +9,7 @@
     "brand:sync": "node scripts/sync-brand.mjs",
     "brand:check": "node scripts/sync-brand.mjs --check",
     "build": "scripts/build-modern.sh",
+    "check:version": "node scripts/check-version.mjs",
     "shots": "scripts/emulator-shots.sh"
   }
 }
