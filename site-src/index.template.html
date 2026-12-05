@@ -332,11 +332,11 @@
 <div class="code"><pre tabindex="0" role="region" aria-label="API test command"><code>curl -X POST https://your-memory.example/api/memory/recall \
   -H "x-api-key: YOUR_KEY" -H "Content-Type: application/json" \
   -d '{"query": "what happened recently?", "maxResults": 3}'</code></pre></div></li>
-        <li><h3>Install the watch app</h3><p>Open the <a href="https://apps.rebble.io/en_US/application/6ae4182fb99ed900093c95f4">Companion Memory listing</a> in the Pebble phone app and install it on your watch. Prefer to build it yourself? The source is public at <a href="https://github.com/companionintelligence/CI-Pebble">CI-Pebble</a>. In <a href="https://cloudpebble.repebble.com/">CloudPebble</a>, import the repository and press Compile. Or locally:</p>
-<div class="code"><pre tabindex="0" role="region" aria-label="Local build commands"><code>uv tool install pebble-tool
-pebble sdk install latest
+        <li><h3>Install the watch app</h3><p>Open the <a href="https://apps.rebble.io/en_US/application/6ae4182fb99ed900093c95f4">Companion Memory listing</a> in the Pebble phone app and install it on your watch. Prefer to build it yourself? The source is public at <a href="https://github.com/companionintelligence/CI-Pebble">CI-Pebble</a>. In <a href="https://cloudpebble.repebble.com/">CloudPebble</a>, import the repository and press Compile. Or locally. Use these versions, because newer SDKs cut the phone app off the network:</p>
+<div class="code"><pre tabindex="0" role="region" aria-label="Local build commands"><code>uv tool install --python 3.12 pebble-tool==5.1.1
+pebble sdk install 4.33.1
 npm run build</code></pre></div></li>
-        <li><h3>Try it in the emulator</h3><p>No watch to hand? Run <code>pebble install --emulator basalt</code> after a local build to see it first.</p></li>
+        <li><h3>Try it in the emulator</h3><p>No watch to hand? Run <code>pebble install --emulator basalt build/companion-memory.pbw</code> after a local build to see it first.</p></li>
         <li><h3>Connect your Memory</h3><p>In the Pebble phone app, open Companion Memory settings. Enter your Memory URL and the key. Save, and the app checks the connection and tells you what works.</p></li>
       </ol>
     </section>
@@ -363,7 +363,7 @@ npm run build</code></pre></div></li>
         <li>The API key lives on your phone. The settings page is a local page, so the key never touches a web server.</li>
         <li>Location sync is off until you turn it on, and it only ever goes to your Memory.</li>
         <li>The app has no analytics and no third party. One exception is outside our hands: if you speak a question, Pebble Dictation is a cloud speech service, so that audio goes to the speech service your Pebble platform uses. Picking a listed question sends no audio anywhere.</li>
-        <li>This website, not the app, uses Google Analytics. See the <a href="{{urls.site}}/privacy-policy">{{company.brand}} privacy policy</a>.</li>
+        <li>This website, not the app, uses Google Analytics and Cloudflare Web Analytics. See the <a href="{{urls.site}}/privacy-policy">{{company.brand}} privacy policy</a>.</li>
       </ul>
     </section>
 

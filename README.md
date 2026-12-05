@@ -132,13 +132,13 @@ curl -X POST https://your-memory.example/api/memory/recall \
 and press Compile. Or locally:
 
 ```bash
-uv tool install pebble-tool
-pebble sdk install latest
+uv tool install --python 3.12 pebble-tool==5.1.1
+pebble sdk install 4.33.1    # newer SDKs cut the phone app off the network, see Releasing
 npm run build
 ```
 
 **3. Install it.** Send the build to your watch from CloudPebble, or try it in the emulator first:
-`pebble install --emulator basalt`.
+`pebble install --emulator basalt build/companion-memory.pbw`.
 
 **4. Connect your Memory.** In the Pebble phone app, open Companion Memory settings, enter your Memory
 URL and the key, and save. The app checks the connection and lists what works.
@@ -171,10 +171,11 @@ The settings page says which of these your key can do, so nothing fails quietly.
 ## Development
 
 ```bash
-npm test                 # 17 tests: the real companion running against a fake Pebble, XHR and storage
-npm run build            # compile for every platform with the current SDK, into build/
+npm test                 # the companion against a fake Pebble, XHR and storage; the site; the version check
+npm run build            # compile for every platform with the installed SDK, into build/
 npm run shots            # boot each emulator and capture real screenshots
 npm run brand:check      # fail if a brand-derived file has drifted from the pinned canon
+npm run check:version    # fail if package.json, appinfo.json and the companion disagree on the version
 ```
 
 | Path | What lives there |
@@ -195,6 +196,31 @@ warnings, all from the generated brand block in the companion.
 
 **Builds.** The repository keeps the classic `appinfo.json` layout because CloudPebble's GitHub sync reads it.
 `scripts/build-modern.sh` adapts it to the current SDK on the fly, with the SDK's own `-Werror` flags.
+
+## Releasing
+
+Bump `version` in `package.json`, `versionLabel` in `appinfo.json` and `APP_VERSION` in
+`src/js/pebble-js-app.js` (what the phone reports to Memory), then run the **Release** workflow
+(Actions, Release, Run workflow) with that version.
+
+| Dry run | What happens |
+|---|---|
+| Ticked (default) | Tests, builds every platform, checks the version inside the bundle, uploads the `.pbw` as an artifact. |
+| Unticked, on `main` only | The same, then a **draft** GitHub pre-release `vX.Y.Z` with `companion-memory-X.Y.Z.pbw`. It refuses if that tag or release exists. |
+
+Publishing the draft and uploading to the Rebble store are done by hand ([listing copy](docs/appstore-listing.md)).
+It stays a pre-release when published unless you untick that; do so once it has been tried on a watch.
+**There are no secrets to add:** the draft uses the run's own `GITHUB_TOKEN`, and Pebble bundles are not
+code-signed.
+
+The website names the version too, and the release check leaves it alone: the site describes what the store has.
+After the store upload, update `site-src/index.template.html` (page text and `softwareVersion`), `site/llms.txt`
+and `test/site.test.mjs`, then run `npm run brand:sync`.
+
+The `Release` and `CI` workflows build with pebble-tool 5.1.1 and Pebble SDK 4.33.1, the pair that built
+v1.0.0. SDK 4.44 builds manifestVersion 2 bundles, in which the phone companion can reach the network only if
+the app declares `usesPermissions`. This app does not yet, so both workflows refuse such a bundle. When
+`appinfo.json` has `usesPermissions` or `manifestVersion`, the build passes it on.
 
 ## Troubleshooting
 

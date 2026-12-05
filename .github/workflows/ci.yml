@@ -28,15 +28,24 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      # The same pair as release.yml; test/release.test.mjs holds the two together.
+      PEBBLE_TOOL_VERSION: "5.1.1"
+      PEBBLE_SDK_VERSION: "4.33.1"
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: astral-sh/setup-uv@v5
-      - name: Install the Pebble SDK
+      - name: Install the pinned Pebble SDK
         run: |
-          uv tool install pebble-tool
-          pebble sdk install latest
+          uv tool install --python 3.12 "pebble-tool==$PEBBLE_TOOL_VERSION"
+          pebble sdk install "$PEBBLE_SDK_VERSION"
       - name: Build for every platform
         run: npm run build
+      - name: The built bundle matches the sources
+        run: node scripts/check-version.mjs --pbw build/companion-memory.pbw
       - name: Upload the watch app bundle
         uses: actions/upload-artifact@v4
         with:
