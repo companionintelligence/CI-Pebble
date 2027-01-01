@@ -15,6 +15,7 @@
  *
  * AppMessage keys (must match appinfo.json "appKeys" and main.c):
  *   KEY_COMMAND 0, KEY_QUERY 1, KEY_RESULT 2, KEY_ERROR 3, KEY_STATUS 4
+ *   KEY_NOTICE 5, KEY_CLEAR_CACHE 6
  *
  * Commands: CMD_FETCH_EVENTS 1 (recall), CMD_ASK_AGENT 2 (ask a question)
  *
@@ -33,6 +34,8 @@ var KEY_QUERY   = 1;
 var KEY_RESULT  = 2;
 var KEY_ERROR   = 3;
 var KEY_STATUS  = 4;
+var KEY_NOTICE  = 5;  // Display only. Never replace Last answer.
+var KEY_CLEAR_CACHE = 6;
 
 /* ---- Command values ------------------------------------------------------ */
 var CMD_FETCH_EVENTS = 1;
@@ -91,6 +94,7 @@ var PASSIVE_LOG_INTERVAL   = 15 * 60 * 1000;
 var LOCATION_CACHE_MAX_AGE = 60 * 1000;
 
 var passiveLogTimer = null;
+var identityVersion = 0;
 
 
 /* ==========================================================================
@@ -268,6 +272,7 @@ function sendToWatch(key, text, label) {
 }
 
 function sendResultToWatch(result) { sendToWatch(KEY_RESULT, result, 'result'); }
+function sendNoticeToWatch(msg)    { sendToWatch(KEY_NOTICE, msg, 'notice'); }
 function sendErrorToWatch(msg)     { sendToWatch(KEY_ERROR, msg, 'error'); }
 function sendStatusToWatch(status) { sendToWatch(KEY_STATUS, status, 'status'); }
 
@@ -321,14 +326,24 @@ function extractMemoryLines(block) {
 }
 
 function formatRecallResult(data) {
-  var block = data && data.block ? String(data.block) : '';
-  var count = data && typeof data.resultCount === 'number' ? data.resultCount : null;
-
-  if (!block || count === 0) {
-    return 'Nothing found. Try a broader question.';
+  if (!data || typeof data.block !== 'string' ||
+      typeof data.resultCount !== 'number' || data.resultCount < 0 ||
+      data.resultCount % 1 !== 0 ||
+      (data.partial !== undefined && typeof data.partial !== 'boolean')) {
+    throw new Error('Invalid recall response');
   }
 
-  var lines = extractMemoryLines(block);
+  var lines = extractMemoryLines(data.block);
+  if ((data.resultCount === 0) !== (lines.length === 0)) {
+    throw new Error('Recall count and block disagree');
+  }
+  if (data.resultCount === 0) {
+    return data.partial ? 'Search incomplete. Try again.' : 'Nothing found. Try a broader question.';
+  }
+
+  // Reserve room for the partial warning or a UTC retrieval time.
+  var prefix = data.partial ? 'Partial results. Try again.\n' : '';
+  var available = MAX_MSG_LEN - (prefix.length || 21);
   var out = [];
   var used = 0;
   var i;
@@ -336,22 +351,18 @@ function formatRecallResult(data) {
   for (i = 0; i < lines.length; i++) {
     var entry = '- ' + lines[i];
     var cost = entry.length + (out.length ? 1 : 0);
-    if (used + cost > MAX_MSG_LEN - 12) {
+    if (used + cost > available - 12) {
       break;
     }
     out.push(entry);
     used += cost;
   }
 
-  if (out.length === 0) {
-    return 'Nothing found. Try a broader question.';
-  }
-
   if (lines.length > out.length) {
     out.push('+' + (lines.length - out.length) + ' more');
   }
 
-  return out.join('\n');
+  return prefix + out.join('\n');
 }
 
 function recallMemory(query) {
@@ -361,17 +372,28 @@ function recallMemory(query) {
     return;
   }
 
+  var version = identityVersion;
   sendStatusToWatch('Searching Memory...');
 
   request('POST', MEMORY_RECALL_PATH,
           { query: trimmedQuery, maxResults: RECALL_MAX_RESULTS },
           CI_TIMEOUT,
           function(kind, status, text) {
+    // An old in-flight request must not populate a different account's cache.
+    if (version !== identityVersion) {
+      return;
+    }
     if (isOk(kind, status)) {
       try {
-        var summary = formatRecallResult(JSON.parse(text));
-        cacheResult(summary);
-        sendResultToWatch(summary);
+        var data = JSON.parse(text);
+        var summary = formatRecallResult(data);
+        if (data.partial || data.resultCount === 0) {
+          sendNoticeToWatch(summary);
+        } else {
+          var dated = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC\n' + summary;
+          cacheResult(dated);
+          sendResultToWatch(dated);
+        }
         touchDevice();
       } catch (e) {
         console.log('Recall parse error: ' + e);
@@ -383,7 +405,7 @@ function recallMemory(query) {
     console.log('Recall failed: ' + kind + ' ' + status);
     var cached = localStorage.getItem(STORAGE_CACHE_KEY);
     if (kind === 'network' && cached) {
-      sendResultToWatch('Offline. Last answer:\n' + cached);
+      sendNoticeToWatch('Offline. Last answer:\n' + cached);
     } else {
       sendErrorToWatch(describeFailure(kind, status));
     }
@@ -581,8 +603,21 @@ function runConnectionCheck(done) {
   }
 
   request('POST', MEMORY_RECALL_PATH, { query: 'connection check', maxResults: 1 }, CI_TIMEOUT,
-          function(kind, status) {
+          function(kind, status, text) {
     if (isOk(kind, status)) {
+      try {
+        var data = JSON.parse(text);
+        formatRecallResult(data);
+        if (data.partial) {
+          result.memory = 'error';
+          finish();
+          return;
+        }
+      } catch (e) {
+        result.memory = 'error';
+        finish();
+        return;
+      }
       result.memory = 'ok';
       checkDevice();
       return;
@@ -747,7 +782,10 @@ Pebble.addEventListener('webviewclosed', function(e) {
     setFlag(STORAGE_LOCATION_SYNC, settings.location_sync === true);
 
     if (identityChanged) {
-      /* An id, a block or a check from another server or key means nothing here. */
+      /* Drop both saved copies and ignore requests sent with old credentials. */
+      identityVersion++;
+      localStorage.removeItem(STORAGE_CACHE_KEY);
+      sendToWatch(KEY_CLEAR_CACHE, '1', 'clear cache');
       localStorage.removeItem(STORAGE_DEVICE_ID);
       localStorage.removeItem(STORAGE_LAST_CHECK);
       setFlag(STORAGE_DEVICE_BLOCKED, false);

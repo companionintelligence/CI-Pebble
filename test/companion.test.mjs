@@ -124,7 +124,7 @@ test('offline with a saved answer shows it instead of an error', () => {
   const h = harness(() => 'network');
   h.store.set('last_result', '- Ada: note');
   h.listeners.appmessage({ payload: { 0: 1 } });
-  assert.ok(h.sent.some((m) => /Offline\. Last answer:\n- Ada: note/.test(m[2] || '')));
+  assert.ok(h.sent.some((m) => /Offline\. Last answer:\n- Ada: note/.test(m[5] || '')));
 });
 
 test('a scope-limited key stops device registration after one 403', () => {
@@ -213,4 +213,88 @@ test('settings page: branded, escaped, and free of dashes', () => {
 
 test('no em or en dashes anywhere in the companion source', () => {
   assert.doesNotMatch(SRC.replace(/\\u2014|\\u2013/g, ''), /[–—]/);
+});
+
+test('only complete answers replace the dated cache on the phone and watch', () => {
+  const replies = [
+    { resultCount: 1, block: wrap(['First answer']) },
+    { resultCount: 0, block: '' },
+    { resultCount: 1, block: wrap(['Other answer']), partial: true },
+    { resultCount: 0, block: '', partial: true },
+    { resultCount: 1, block: '' },
+    {},
+  ];
+  const h = harness(() => ({ status: 201, text: JSON.stringify(replies.shift()) }));
+  const ask = () => h.listeners.appmessage({ payload: { 0: 2, 1: 'question' } });
+  ask();
+  const saved = h.store.get('last_result');
+  assert.match(saved, /^\d{4}-\d\d-\d\d \d\d:\d\d UTC\n- First answer$/);
+  assert.equal(h.sent.at(-1)[2], saved);
+  for (const pattern of [/Nothing found/, /Partial results[\s\S]*Other answer/, /incomplete/i, /Unexpected reply/, /Unexpected reply/]) {
+    ask();
+    const reply = h.sent.at(-1);
+    assert.equal(reply[2], undefined, 'KEY_RESULT would persist this on the watch');
+    assert.match(reply[5] || reply[3], pattern);
+    assert.equal(h.store.get('last_result'), saved);
+  }
+});
+
+test('an outage keeps the previous answer without calling the search empty', () => {
+  for (const response of [{ status: 503, text: '{}' }, { status: 403, text: '{}' }, 'timeout']) {
+    let reply = response;
+    const h = harness(() => reply);
+    h.store.set('last_result', '2026-12-31 11:30 UTC\n- Answer');
+    h.ctx.recallMemory('unavailable');
+    assert.match(h.sent.at(-1)[3], /Try again|memory scope/);
+    assert.doesNotMatch(JSON.stringify(h.sent), /Nothing found|Answer/);
+    reply = 'network';
+    h.ctx.recallMemory('offline');
+    assert.match(h.sent.at(-1)[5], /Offline\. Last answer:\n2026-12-31 11:30 UTC\n- Answer/);
+  }
+});
+
+test('the connection check rejects incomplete and malformed success replies', () => {
+  for (const response of [{ partial: true, block: '', resultCount: 0 }, {}, { block: '', resultCount: 1 }]) {
+    const h = harness(() => ({ status: 201, text: JSON.stringify(response) }));
+    h.store.set('ci_api_key', 'scoped');
+    h.ctx.runConnectionCheck((result) => assert.equal(result.memory, 'error'));
+    assert.equal(JSON.parse(h.store.get('last_check')).memory, 'error');
+  }
+});
+
+test('changing the server or key clears both saved copies', () => {
+  const h = harness(() => 'network');
+  h.store.set('ci_api_key', 'old');
+  h.store.set('last_result', 'Other account');
+  h.listeners.webviewclosed({ response: encodeURIComponent(JSON.stringify({ ci_host: 'https://new.example', ci_api_key: 'new' })) });
+  assert.equal(h.store.has('last_result'), false);
+  assert.ok(h.sent.some((message) => message[6]));
+  h.ctx.recallMemory('new account');
+  assert.doesNotMatch(JSON.stringify(h.sent), /Other account/);
+});
+
+test('a late reply from the previous key cannot restore its cleared answer', () => {
+  const h = harness(() => 'network');
+  h.store.set('ci_api_key', 'old');
+  const request = h.ctx.request;
+  let complete;
+  h.ctx.request = (_method, _path, _body, _timeout, done) => { complete = done; };
+  h.ctx.recallMemory('old search');
+  h.ctx.request = request;
+  h.listeners.webviewclosed({ response: encodeURIComponent(JSON.stringify({ ci_host: 'https://new.example', ci_api_key: 'new' })) });
+  complete('http', 201, JSON.stringify({ block: wrap(['Previous owner']), resultCount: 1 }));
+  assert.equal(h.store.has('last_result'), false);
+  assert.doesNotMatch(JSON.stringify(h.sent), /Previous owner/);
+});
+
+test('partial and complete long results retain their labels within the watch budget', () => {
+  const lines = Array.from({ length: 12 }, (_, i) => 'Long result ' + i + 'x'.repeat(90));
+  for (const partial of [true, false]) {
+    const h = harness(() => ({ status: 201, text: JSON.stringify({ resultCount: 12, block: wrap(lines), partial }) }));
+    h.ctx.recallMemory('long response');
+    const answer = h.sent.at(-1)[partial ? 5 : 2];
+    assert.ok(answer.length <= 252);
+    assert.match(answer, partial ? /^Partial results/ : / UTC\n/);
+    assert.match(answer, /\+\d+ more$/);
+  }
 });

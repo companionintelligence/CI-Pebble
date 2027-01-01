@@ -13,6 +13,8 @@
  *   KEY_RESULT   2  result string received from phone
  *   KEY_ERROR    3  error string received from phone
  *   KEY_STATUS   4  transient status text from phone
+ *   KEY_NOTICE   5  transient search feedback, never persisted
+ *   KEY_CLEAR_CACHE 6  server or key changed
  *
  * Colours come from brand.h, generated from the CI-Common canon by
  * scripts/sync-brand.mjs. Pebble quantises them to its own palette at build
@@ -28,6 +30,8 @@
 #define KEY_RESULT  2
 #define KEY_ERROR   3
 #define KEY_STATUS  4
+#define KEY_NOTICE  5
+#define KEY_CLEAR_CACHE 6
 
 /* ---- Command values sent via KEY_COMMAND --------------------------------- */
 #define CMD_FETCH_EVENTS 1
@@ -130,6 +134,16 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
   Tuple *result_tuple = dict_find(iter, KEY_RESULT);
   Tuple *error_tuple  = dict_find(iter, KEY_ERROR);
   Tuple *status_tuple = dict_find(iter, KEY_STATUS);
+  Tuple *notice_tuple = dict_find(iter, KEY_NOTICE);
+
+  if (dict_find(iter, KEY_CLEAR_CACHE)) {
+    persist_delete(PERSIST_KEY_LAST_RESULT);
+  }
+
+  if (notice_tuple) {
+    set_status(STATUS_READY);
+    result_window_push(notice_tuple->value->cstring);
+  }
 
   if (status_tuple) {
     APP_LOG(APP_LOG_LEVEL_INFO, "Status: %s", status_tuple->value->cstring);
@@ -138,7 +152,6 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
 
   if (result_tuple) {
     const char *result = result_tuple->value->cstring;
-    APP_LOG(APP_LOG_LEVEL_INFO, "Result received (first 50 chars): %.50s", result);
     persist_write_string(PERSIST_KEY_LAST_RESULT, result);
     set_status(STATUS_READY);
     vibes_short_pulse();
