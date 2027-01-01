@@ -129,6 +129,7 @@ const tpl = join(ROOT, 'site-src/index.template.html');
 if (existsSync(tpl)) {
   const lookup = (p) => p.split('.').reduce((o, k) => (o == null ? o : o[k]), copy);
   const html = readFileSync(tpl, 'utf8').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, p) => {
+    if (p === 'cssVersion') return sha(readFileSync(join(V, 'tokens/tokens.css'))).slice(0, 16);
     const v = lookup(p);
     if (typeof v !== 'string') { console.error(`unknown copy token {{${p}}}`); process.exit(2); }
     return v;

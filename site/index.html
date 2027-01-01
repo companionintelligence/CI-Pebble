@@ -33,7 +33,7 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" sizes="180x180">
 <link rel="manifest" href="site.webmanifest">
 <link rel="preload" href="assets/brand/manrope.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/brand/tokens.css">
+<link rel="stylesheet" href="assets/brand/tokens.css?v=88163f3714c1c89e">
 <script data-cfasync="false">
   /* Start dark before first paint; the toggle below switches to light and remembers the choice. */
   (function () {
@@ -116,7 +116,9 @@
   header.top nav { display: flex; gap: 20px; align-items: center; margin-left: auto; font-size: 15px; font-weight: 500; }
   header.top nav a:not(.btn) { text-decoration: none; color: var(--site-muted); }
   header.top nav a:not(.btn):hover { color: var(--site-ink); }
-  .theme { border: 1px solid var(--site-hairline-strong); background: transparent; color: var(--site-muted); border-radius: var(--site-radius-control); padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .theme { border: 1px solid var(--site-hairline-strong); background: transparent; color: var(--site-muted); border-radius: var(--site-radius-control); padding: 0; font: inherit; cursor: pointer; }
+  .ci-icon-button { display: inline-grid; place-items: center; inline-size: var(--ci-icon-button-size, 2.75rem); block-size: var(--ci-icon-button-size, 2.75rem); }
+  .theme[aria-pressed="true"] svg { fill: currentColor; }
   .theme:hover { color: var(--site-ink); border-color: var(--site-ink); }
 
   .hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: center; padding: 56px 0 72px; }
@@ -224,7 +226,8 @@
     header.top nav { gap: 8px; }
     header.top img { height: 36px; }
     .btn.sm { padding: 7px 11px; font-size: 13px; }
-    .theme { padding: 6px 10px; }
+    .theme { padding: 0; }
+    header.top .btn { min-height: 44px; }
     th, td { padding: 10px 12px; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -237,11 +240,12 @@
     <a class="brand" href="https://ci.computer" aria-label="Companion Intelligence home"><img class="only-light" src="assets/ci-logo-black-banner.svg" width="139" height="44" alt=""><img class="only-dark" src="assets/ci-logo-white-banner.svg" width="139" height="44" alt="" aria-hidden="true"></a>
     <nav aria-label="Primary">
       <a class="hide" href="#what">What it does</a>
-      <a class="hide" href="#setup">Setup</a>
       <a class="hide" href="#roadmap">Roadmap</a>
       <a class="hide" href="https://docs.ci.computer/docs/apps-available/first-party-apps/pebble-os">Docs</a>
-      <a class="btn primary sm" href="https://ci.computer/store/p/core">Buy Companion Core</a>
-      <button class="theme" id="theme" type="button" aria-pressed="false">Dark</button>
+      <a class="btn secondary sm" href="#setup">Set up</a>
+      <button class="theme ci-icon-button" id="theme" type="button" aria-pressed="false" aria-label="Dark mode" title="Dark mode">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"><path d="M20.6 14.7A9 9 0 0 1 9.3 3.4a8 8 0 0 0 11.3 11.3Z"/></svg>
+      </button>
     </nav>
   </header>
 
@@ -254,7 +258,6 @@
         <p class="notice"><strong>Available on the Rebble App Store.</strong> Install it from the <a href="https://apps.rebble.io/en_US/application/6ae4182fb99ed900093c95f4">Rebble App Store</a>. It is version 1.0 and has not yet been tested on a physical watch, so tell us what you find in the <a href="https://discord.com/invite/yQp9hwpzAa">Discord</a>.</p>
         <div class="cta">
           <a class="btn primary cta-main" href="https://apps.rebble.io/en_US/application/6ae4182fb99ed900093c95f4">Get it on Rebble</a>
-          <a class="btn secondary" href="https://ci.computer/store/p/core">Buy Companion Core</a>
           <a class="btn secondary" href="https://ci.computer/download">Download Companion</a>
         </div>
         <p class="aside">Companion Memory installs from Companion Hub. <a href="#setup">See the setup</a> or <a href="https://docs.ci.computer/docs/apps-available/first-party-apps/pebble-os">read the docs</a>.</p>

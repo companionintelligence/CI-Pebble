@@ -35,13 +35,14 @@ test('the header logo and the footer link back to ci.computer', () => {
   assert.ok(anchors(footer).some((l) => l.href === 'https://ci.computer' && l.text === 'Companion Intelligence'));
 });
 
-test('Buy callout: "Buy Companion Core" links to the Core product page in the header, hero, needs band and footer', () => {
-  const buy = to(CORE);
-  assert.ok(buy.length >= 4, `found ${buy.length}`);
-  for (const l of buy) assert.equal(l.text, 'Buy Companion Core');
-  assert.ok(links.filter((l) => l.text === 'Buy Companion Core').every((l) => l.href === CORE), 'every Buy button goes to the same page');
-  assert.ok(home.slice(0, home.indexOf('<main')).includes(`href="${CORE}"`), 'a Buy button sits in the header');
-  assert.ok(home.slice(home.indexOf('class="hero"'), home.indexOf('id="need"')).includes(`href="${CORE}"`), 'and in the hero');
+test('Rebble leads the hero and hardware stays in requirements and footer', () => {
+  const introduction = home.slice(0, home.indexOf('id="need"'));
+  assert.ok(!introduction.includes(`href="${CORE}"`));
+  assert.match(introduction, /href="#setup">Set up<\/a>/);
+  assert.match(introduction, /class="btn primary cta-main" href="https:\/\/apps\.rebble\.io\/[^"]+">Get it on Rebble/);
+  assert.equal(to(CORE).length, 2);
+  for (const l of to(CORE)) assert.equal(l.text, 'Buy Companion Core');
+  assert.ok(links.filter((l) => l.text === 'Buy Companion Core').every((l) => l.href === CORE));
 });
 
 test('Download callout: "Download Companion" links to ci.computer/download in the hero, needs band and footer', () => {
@@ -215,7 +216,7 @@ test('accessibility and layout guards in the page source', () => {
   assert.match(home, /<a class="skip" href="#top">/);
   assert.match(home, /<nav aria-label="Primary">/);
   assert.match(home, /<nav aria-label="Footer">/);
-  assert.match(home, /<button class="theme" id="theme" type="button" aria-pressed="false">/);
+  assert.match(home, /<button class="theme ci-icon-button" id="theme" type="button" aria-pressed="false" aria-label="Dark mode"/);
   assert.match(home, /<ol class="steps" role="list">/);
   assert.equal((home.match(/<pre tabindex="0" role="region" aria-label="[^"]+">/g) || []).length, 2, 'scrollable code is keyboard reachable');
   assert.match(home, /role="group" aria-label="The app running on a Pebble Time and a Pebble Time Round"/);
