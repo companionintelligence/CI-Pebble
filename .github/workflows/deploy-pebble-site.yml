@@ -52,9 +52,29 @@ jobs:
       #                            ci.computer zone
       # See docs/site-deploy.md for how to create both and wire up the
       # pebble.ci.computer custom domain.
+      - name: Stamp the verified static files
+        run: printf '%s\n' "$GITHUB_SHA" > site/version.txt
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy site --project-name=ci-pebble
+      - name: Verify the production revision and linked stylesheet
+        run: |
+          origin=https://pebble.ci.computer
+          stylesheet=$(grep -oE 'href="[^"]+css[?]v=[0-9a-f]+"' site/index.html | tail -1 | cut -d'"' -f2)
+          test -n "$stylesheet"
+          for attempt in {1..12}; do
+            if [[ "$(curl -fsS --max-time 10 "$origin/version.txt")" == "$GITHUB_SHA" ]] &&
+              curl -fsS --max-time 10 "$origin/" -o "$RUNNER_TEMP/home.html" &&
+              grep -Fq "$stylesheet" "$RUNNER_TEMP/home.html" &&
+              curl -fsS --max-time 10 "$origin/${stylesheet#/}" -o "$RUNNER_TEMP/style.css" &&
+              cmp "$RUNNER_TEMP/style.css" site/assets/brand/tokens.css; then
+              echo "$GITHUB_SHA is live at $origin"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Production did not serve this release"
+          exit 1
