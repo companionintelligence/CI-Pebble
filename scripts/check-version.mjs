@@ -5,8 +5,8 @@
  *   node scripts/check-version.mjs [X.Y.Z] [--pbw build/companion-memory.pbw]
  *
  * package.json holds the release version. appinfo.json (the manifest CloudPebble reads) and
- * APP_VERSION in the phone companion (what it reports to Memory) must match it, either in full
- * or as X.Y. Given X.Y.Z, that must be the release. With --pbw the built bundle is checked too:
+ * APP_VERSION on the phone must match. Only the watch manifest can shorten it to X.Y.
+ * Check the display names too. Given X.Y.Z, that must be the release. With --pbw the built bundle is checked too:
  * its appinfo.json, the version bytes in each platform binary, and that the phone companion is
  * not cut off from the network (newer SDKs build manifestVersion 2 bundles, whose JavaScript
  * only reaches it with usesPermissions).
@@ -20,6 +20,23 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const COMPANION = 'src/js/pebble-js-app.js';
+const SHORT_NAME = 'Companion Memory';
+const LONG_NAME = 'Companion Memory for Pebble';
+
+function checkNames(info, bundled = false) {
+  if (info.shortName !== SHORT_NAME) fail(`shortName must be "${SHORT_NAME}"`);
+  // SDK 4.33.1 uses its one displayName for both names in the built manifest.
+  if (info.longName !== LONG_NAME && !(bundled && info.longName === SHORT_NAME)) {
+    fail(`longName must be "${LONG_NAME}"`);
+  }
+  if (bundled && info.displayName !== SHORT_NAME) fail(`displayName must be "${SHORT_NAME}"`);
+}
+
+function checkPhoneVersion(js, version, where) {
+  const reported = /^[ \t]*var APP_VERSION = '([^']*)';/m.exec(js)?.[1]
+    ?? fail(`${where} has no line var APP_VERSION = '...';`);
+  if (reported !== version) fail(`${where} APP_VERSION "${reported}" does not match ${version}`);
+}
 
 function fail(message) {
   throw new Error(message);
@@ -35,14 +52,11 @@ export function checkSource(root = ROOT, wanted) {
   if (major > 255 || minor > 255) fail(`package.json version "${version}": X and Y must be 255 or less`);
   if (wanted !== undefined && wanted !== version) fail(`asked for "${wanted}", but package.json says ${version}`);
   const appinfo = readJson(join(root, 'appinfo.json'));
-  // The companion ships inside the bundle and sends this when it registers the watch.
-  const reported = /^var APP_VERSION = '([^']*)';/m.exec(readFileSync(join(root, COMPANION), 'utf8'))?.[1]
-    ?? fail(`${COMPANION} has no line var APP_VERSION = '...';`);
+  checkNames(appinfo);
+  checkPhoneVersion(readFileSync(join(root, COMPANION), 'utf8'), version, COMPANION);
   const short = `${major}.${minor}`;
-  for (const [where, label] of [['appinfo.json versionLabel', appinfo.versionLabel], [`${COMPANION} APP_VERSION`, reported]]) {
-    if (label !== version && label !== short) {
-      fail(`${where} "${label}" does not match ${version} (use "${short}" or "${version}")`);
-    }
+  if (appinfo.versionLabel !== version && appinfo.versionLabel !== short) {
+    fail(`appinfo.json versionLabel "${appinfo.versionLabel}" does not match ${version} (use "${short}" or "${version}")`);
   }
   return { version, major, minor, appinfo };
 }
@@ -53,6 +67,8 @@ export function checkBundle(pbw, source) {
   const names = unzip('-Z1', pbw).toString().split('\n');
   const member = (name) => (names.includes(name) ? unzip('-p', pbw, name) : fail(`the bundle has no ${name}`));
   const info = JSON.parse(member('appinfo.json').toString('utf8'));
+  checkNames(info, true);
+  checkPhoneVersion(member('pebble-js-app.js').toString('utf8'), source.version, 'bundle');
   if (info.versionLabel !== source.version) {
     fail(`the bundle says version ${info.versionLabel}, package.json says ${source.version}`);
   }

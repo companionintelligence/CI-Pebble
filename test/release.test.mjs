@@ -11,24 +11,25 @@ import { fileURLToPath } from 'node:url';
 import { checkBundle, checkSource } from '../scripts/check-version.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const NAMES = { shortName: 'Companion Memory', longName: 'Companion Memory for Pebble' };
 const PLATFORMS = ['aplite', 'basalt'];
 
-function tree(t, { version = '1.2.0', label = '1.2', reported = label } = {}) {
+function tree(t, { version = '1.2.0', label = '1.2', reported = version, names = NAMES } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pebble-release-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ version }));
-  writeFileSync(join(dir, 'appinfo.json'), JSON.stringify({ versionLabel: label, uuid: 'u-1', targetPlatforms: PLATFORMS }));
+  writeFileSync(join(dir, 'appinfo.json'), JSON.stringify({ ...names, versionLabel: label, uuid: 'u-1', targetPlatforms: PLATFORMS }));
   mkdirSync(join(dir, 'src/js'), { recursive: true });
   writeFileSync(join(dir, 'src/js/pebble-js-app.js'), `var DEVICE_TYPE = 'smartwatch';\nvar APP_VERSION = '${reported}';\n`);
   return dir;
 }
 
-function bundle(t, { info = {}, bytes = [1, 2], platforms = PLATFORMS } = {}) {
+function bundle(t, { info = {}, reported = '1.2.0', bytes = [1, 2], platforms = PLATFORMS } = {}) {
   const dir = tree(t);
   const src = join(dir, 'pbw');
   mkdirSync(src);
-  writeFileSync(join(src, 'appinfo.json'), JSON.stringify({ versionLabel: '1.2.0', uuid: 'u-1', ...info }));
-  writeFileSync(join(src, 'pebble-js-app.js'), '// companion\n');
+  writeFileSync(join(src, 'appinfo.json'), JSON.stringify({ ...NAMES, displayName: NAMES.shortName, versionLabel: '1.2.0', uuid: 'u-1', ...info }));
+  writeFileSync(join(src, 'pebble-js-app.js'), `var APP_VERSION = '${reported}';\n`);
   for (const platform of platforms) {
     mkdirSync(join(src, platform));
     const bin = Buffer.alloc(16);
@@ -73,12 +74,29 @@ test('run through a symlinked path, a wrong version still fails', (t) => {
 
 test('the version the companion reports to Memory agrees too', (t) => {
   checkSource(tree(t, { version: '1.2.3', label: '1.2', reported: '1.2.3' }));
-  for (const reported of ['1.0', '1.2.0']) {
+  for (const reported of ['1.0', '1.2', '1.2.0', 'v1.2.3']) {
     assert.throws(() => checkSource(tree(t, { version: '1.2.3', label: '1.2', reported })), /APP_VERSION/);
   }
   const dir = tree(t);
   writeFileSync(join(dir, 'src/js/pebble-js-app.js'), '// no constant\n');
   assert.throws(() => checkSource(dir), /has no line var APP_VERSION/);
+});
+
+test('release checks reject display name drift in the source and the bundle', (t) => {
+  for (const field of ['shortName', 'longName']) {
+    const names = { ...NAMES, [field]: 'Old name' };
+    assert.throws(() => checkSource(tree(t, { names })), new RegExp(field));
+    assert.throws(bundle(t, { info: names }), new RegExp(field));
+  }
+  assert.throws(bundle(t, { info: { displayName: 'Old name' } }), /displayName/);
+  // The modern SDK emits a single displayName for both watch names.
+  bundle(t, { info: { longName: NAMES.shortName } })();
+});
+
+test('the phone bundled into a release reports the full bare version', (t) => {
+  for (const reported of ['1.2', 'v1.2.0', '1.2.1']) {
+    assert.throws(bundle(t, { reported }), /APP_VERSION/);
+  }
 });
 
 test('versions the watch cannot hold are refused', (t) => {
@@ -119,6 +137,9 @@ test('CI builds with the release pins and checks the bundle it uploads', () => {
 test('the release workflow only drafts pre-releases', () => {
   const commands = workflow('release.yml').replace(/\\\n\s*/g, '').match(/gh release create .+/g);
   assert.equal(commands.length, 1);
+  assert.match(workflow('release.yml'), /tag="v\$VERSION"/);
+  assert.match(commands[0], /gh release create "\$tag"/);
+  assert.match(commands[0], / --title "Companion Memory for Pebble \$tag"/);
   assert.match(commands[0], / --draft /);
   assert.match(commands[0], / --prerelease /);
 });
