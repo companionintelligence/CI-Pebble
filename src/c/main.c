@@ -138,6 +138,10 @@ static void inbox_received_handler(DictionaryIterator *iter, void *context) {
 
   if (dict_find(iter, KEY_CLEAR_CACHE)) {
     persist_delete(PERSIST_KEY_LAST_RESULT);
+    memset(s_result_buf, 0, sizeof(s_result_buf));
+    if (s_result_text) {
+      result_window_push("Account changed. Run Recall again.");
+    }
   }
 
   if (notice_tuple) {

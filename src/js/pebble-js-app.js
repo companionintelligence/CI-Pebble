@@ -46,6 +46,7 @@ var STORAGE_CI_HOST         = 'ci_host';
 var STORAGE_API_KEY         = 'ci_api_key';
 var STORAGE_DEVICE_ID       = 'ci_device_id';
 var STORAGE_CACHE_KEY       = 'last_result';
+var STORAGE_CLEAR_PENDING   = 'clear_watch_cache';
 var STORAGE_LOCATION_SYNC   = 'location_sync';
 var STORAGE_DEVICE_BLOCKED  = 'device_blocked';
 var STORAGE_POSITION_BLOCKED = 'position_blocked';
@@ -95,6 +96,8 @@ var LOCATION_CACHE_MAX_AGE = 60 * 1000;
 
 var passiveLogTimer = null;
 var identityVersion = 0;
+var searchVersion = 0;
+var locationVersion = 0;
 
 
 /* ==========================================================================
@@ -188,11 +191,12 @@ function setAuthHeader(xhr) {
  * kind: 'http' (status and text set), 'network', 'timeout' or 'exception'.
  */
 function request(method, path, body, timeoutMs, done) {
+  var version = identityVersion;
   var xhr = new XMLHttpRequest();
   var finished = false;
 
   function finish(kind, status, text) {
-    if (finished) {
+    if (finished || version !== identityVersion) {
       return;
     }
     finished = true;
@@ -208,6 +212,7 @@ function request(method, path, body, timeoutMs, done) {
 
   xhr.onload = function() { finish('http', xhr.status, xhr.responseText); };
   xhr.onerror = function() { finish('network', 0, ''); };
+  xhr.onabort = function() { finish('exception', 0, ''); };
   xhr.ontimeout = function() { finish('timeout', 0, ''); };
 
   try {
@@ -251,24 +256,60 @@ function describeFailure(kind, status) {
    Watch communication helpers
    ========================================================================== */
 
-/**
- * Truncate a string to MAX_MSG_LEN characters so it fits in an AppMessage.
- */
-function truncate(str) {
-  if (str.length > MAX_MSG_LEN) {
-    return str.substring(0, MAX_MSG_LEN - 3) + '...';
+/* Pebble persistence limits bytes. JS length counts UTF-16 code units. */
+function truncate(str, limit) {
+  var max = limit || MAX_MSG_LEN;
+  var bytes = 0;
+  var cut = 0;
+  var i;
+  for (i = 0; i < str.length; i++) {
+    var code = str.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdfff) {
+      var next = str.charCodeAt(i + 1);
+      if (code >= 0xdc00 || !(next >= 0xdc00 && next <= 0xdfff)) {
+        throw new Error('Invalid Unicode');
+      }
+      i++;
+      bytes += 4;
+    } else {
+      bytes += code < 128 ? 1 : (code < 2048 ? 2 : 3);
+    }
+    if (bytes <= max - 3) {
+      cut = i + 1;
+    }
+    if (bytes > max) {
+      return str.substring(0, cut) + '...';
+    }
   }
   return str;
 }
 
 function sendToWatch(key, text, label) {
   var msg = {};
+  var version = identityVersion;
   msg[key] = truncate(text);
+  // A changed account can be saved when the watch is out of range. Keep
+  // requesting deletion until the watch acknowledges an AppMessage.
+  if (getFlag(STORAGE_CLEAR_PENDING)) {
+    msg[KEY_CLEAR_CACHE] = '1';
+  }
   Pebble.sendAppMessage(
     msg,
-    function() { console.log(label + ' sent to watch'); },
-    function(e) { console.log('sendAppMessage (' + label + ') failed: ' + JSON.stringify(e)); }
+    function() {
+      if (msg[KEY_CLEAR_CACHE] && version === identityVersion) {
+        setFlag(STORAGE_CLEAR_PENDING, false);
+      }
+      console.log(label + ' sent to watch');
+    },
+    function() { console.log('sendAppMessage (' + label + ') failed'); }
   );
+}
+
+function clearSavedAnswer() {
+  identityVersion++;
+  localStorage.removeItem(STORAGE_CACHE_KEY);
+  setFlag(STORAGE_CLEAR_PENDING, true);
+  sendToWatch(KEY_CLEAR_CACHE, '1', 'clear cache');
 }
 
 function sendResultToWatch(result) { sendToWatch(KEY_RESULT, result, 'result'); }
@@ -298,7 +339,10 @@ function extractMemoryLines(block) {
   var close = block.lastIndexOf('UNTRUSTED_CONTENT>>>');
   var body = block;
 
-  if (open !== -1 && close > open) {
+  if ((open !== -1 || close !== -1) && (open === -1 || close <= open)) {
+    throw new Error('Incomplete recall block');
+  }
+  if (open !== -1) {
     body = block.substring(open + '<<<UNTRUSTED_CONTENT'.length, close);
   }
 
@@ -318,7 +362,7 @@ function extractMemoryLines(block) {
     line = trimString(line);
 
     if (line) {
-      lines.push(line.length > MAX_LINE_LEN ? line.substring(0, MAX_LINE_LEN - 3) + '...' : line);
+      lines.push(truncate(line, MAX_LINE_LEN));
     }
   }
 
@@ -350,7 +394,7 @@ function formatRecallResult(data) {
 
   for (i = 0; i < lines.length; i++) {
     var entry = '- ' + lines[i];
-    var cost = entry.length + (out.length ? 1 : 0);
+    var cost = encodeURIComponent(entry).replace(/%[0-9A-F]{2}/g, 'x').length + (out.length ? 1 : 0);
     if (used + cost > available - 12) {
       break;
     }
@@ -373,6 +417,7 @@ function recallMemory(query) {
   }
 
   var version = identityVersion;
+  var search = ++searchVersion;
   sendStatusToWatch('Searching Memory...');
 
   request('POST', MEMORY_RECALL_PATH,
@@ -380,7 +425,7 @@ function recallMemory(query) {
           CI_TIMEOUT,
           function(kind, status, text) {
     // An old in-flight request must not populate a different account's cache.
-    if (version !== identityVersion) {
+    if (version !== identityVersion || search !== searchVersion) {
       return;
     }
     if (isOk(kind, status)) {
@@ -396,12 +441,15 @@ function recallMemory(query) {
         }
         touchDevice();
       } catch (e) {
-        console.log('Recall parse error: ' + e);
+        console.log('Invalid recall response');
         sendErrorToWatch('Unexpected reply. Check the URL points at your Memory.');
       }
       return;
     }
 
+    if (kind === 'http' && (status === 401 || status === 403)) {
+      clearSavedAnswer();
+    }
     console.log('Recall failed: ' + kind + ' ' + status);
     var cached = localStorage.getItem(STORAGE_CACHE_KEY);
     if (kind === 'network' && cached) {
@@ -526,8 +574,13 @@ function sendPassiveLog() {
     return;
   }
 
+  var version = locationVersion;
   geolocation.getCurrentPosition(
-    function(position) { postPosition(buildPositionEntry(position)); },
+    function(position) {
+      if (version === locationVersion && isLocationSyncOn() && getApiKey() && !getFlag(STORAGE_POSITION_BLOCKED)) {
+        postPosition(buildPositionEntry(position));
+      }
+    },
     function(error) {
       console.log('Geolocation unavailable: ' + (error && error.message ? error.message : error));
     },
@@ -622,10 +675,9 @@ function runConnectionCheck(done) {
       checkDevice();
       return;
     }
-    if (kind === 'http' && status === 401) {
-      result.memory = 'rejected';
-    } else if (kind === 'http' && status === 403) {
-      result.memory = 'scope';
+    if (kind === 'http' && (status === 401 || status === 403)) {
+      clearSavedAnswer();
+      result.memory = status === 401 ? 'rejected' : 'scope';
     } else if (kind === 'http') {
       result.memory = 'error';
     } else {
@@ -750,6 +802,9 @@ function buildConfigurationPage() {
 
 Pebble.addEventListener('ready', function() {
   console.log('PebbleKit JS ready');
+  if (getFlag(STORAGE_CLEAR_PENDING)) {
+    sendToWatch(KEY_CLEAR_CACHE, '1', 'clear cache');
+  }
 
   if (!localStorage.getItem(STORAGE_CI_HOST)) {
     console.log('No Memory URL configured; using default: ' + DEFAULT_CI_HOST);
@@ -779,13 +834,12 @@ Pebble.addEventListener('webviewclosed', function(e) {
 
     saveSetting(STORAGE_CI_HOST, settings.ci_host, normalizeBaseURL);
     saveSetting(STORAGE_API_KEY, settings.ci_api_key, trimString);
+    locationVersion++;
     setFlag(STORAGE_LOCATION_SYNC, settings.location_sync === true);
 
     if (identityChanged) {
       /* Drop both saved copies and ignore requests sent with old credentials. */
-      identityVersion++;
-      localStorage.removeItem(STORAGE_CACHE_KEY);
-      sendToWatch(KEY_CLEAR_CACHE, '1', 'clear cache');
+      clearSavedAnswer();
       localStorage.removeItem(STORAGE_DEVICE_ID);
       localStorage.removeItem(STORAGE_LAST_CHECK);
       setFlag(STORAGE_DEVICE_BLOCKED, false);
@@ -804,7 +858,6 @@ Pebble.addEventListener('webviewclosed', function(e) {
 
 Pebble.addEventListener('appmessage', function(e) {
   var payload = e.payload;
-  console.log('AppMessage received: ' + JSON.stringify(payload));
 
   var command = payload[KEY_COMMAND];
 

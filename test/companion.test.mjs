@@ -240,12 +240,12 @@ test('only complete answers replace the dated cache on the phone and watch', () 
 });
 
 test('an outage keeps the previous answer without calling the search empty', () => {
-  for (const response of [{ status: 503, text: '{}' }, { status: 403, text: '{}' }, 'timeout']) {
+  for (const response of [{ status: 503, text: '{}' }, 'timeout']) {
     let reply = response;
     const h = harness(() => reply);
     h.store.set('last_result', '2026-12-31 11:30 UTC\n- Answer');
     h.ctx.recallMemory('unavailable');
-    assert.match(h.sent.at(-1)[3], /Try again|memory scope/);
+    assert.match(h.sent.at(-1)[3], /Try again/);
     assert.doesNotMatch(JSON.stringify(h.sent), /Nothing found|Answer/);
     reply = 'network';
     h.ctx.recallMemory('offline');
@@ -296,5 +296,101 @@ test('partial and complete long results retain their labels within the watch bud
     assert.ok(answer.length <= 252);
     assert.match(answer, partial ? /^Partial results/ : / UTC\n/);
     assert.match(answer, /\+\d+ more$/);
+  }
+});
+
+test('a delayed previous search cannot replace a newer answer or show a late error', () => {
+  for (const kind of ['network', 'http']) {
+    const h = harness();
+    const replies = [];
+    h.ctx.request = (_method, _path, _body, _timeout, done) => replies.push(done);
+    h.ctx.recallMemory('first');
+    h.ctx.recallMemory('next');
+    replies[1]('http', 201, JSON.stringify({ resultCount: 1, block: wrap(['Fresh']) }));
+    const count = h.sent.length;
+    replies[0](kind, 201, JSON.stringify({ resultCount: 1, block: wrap(['Stale']) }));
+    assert.match(h.store.get('last_result'), /Fresh/);
+    assert.equal(h.sent.length, count);
+  }
+});
+
+test('changing accounts invalidates background requests and a pending position', () => {
+  const h = harness(() => 'network');
+  const pending = [];
+  h.store.set('ci_api_key', 'first');
+  h.store.set('location_sync', '1');
+  let position;
+  h.ctx.navigator = { geolocation: { getCurrentPosition(ok) { position = ok; } } };
+  h.ctx.XMLHttpRequest.prototype.send = function() { pending.push(this); };
+  h.ctx.registerDeviceIfNeeded();
+  h.ctx.runConnectionCheck();
+  h.ctx.sendPassiveLog();
+  const change = { ci_host: 'https://second.example', ci_api_key: 'second', location_sync: false };
+  h.listeners.webviewclosed({ response: encodeURIComponent(JSON.stringify(change)) });
+  pending[0].status = 201;
+  pending[0].responseText = '{"device_id":"other-device"}';
+  pending[0].onload();
+  pending[1].status = 403;
+  pending[1].onload();
+  position({ coords: { latitude: 1, longitude: 2 } });
+  assert.equal(h.store.has('ci_device_id'), false);
+  assert.equal(h.store.has('last_check'), false);
+  assert.equal(pending.some((xhr) => xhr.url.endsWith('/api/position')), false);
+});
+
+test('failed watch invalidation is retried on reconnect until acknowledged', () => {
+  const h = harness(() => 'network');
+  h.store.set('ci_api_key', 'old');
+  const windows = [];
+  let online = false;
+  h.ctx.Pebble.sendAppMessage = (m, ok, fail) => {
+    windows.push(m);
+    if (online) ok(); else fail({});
+  };
+  const change = { ci_host: 'https://second.example', ci_api_key: 'new' };
+  h.listeners.webviewclosed({ response: encodeURIComponent(JSON.stringify(change)) });
+  windows.length = 0;
+  online = true;
+  h.listeners.ready();
+  assert.ok(windows.some(m => m[6]));
+  windows.length = 0;
+  h.listeners.ready();
+  assert.equal(windows.some(m => m[6]), false);
+});
+
+test('a multibyte answer fits watch persistence without splitting emoji', () => {
+  const lines = ['こ'.repeat(67), '🕒'.repeat(38), 'next'];
+  const h = harness(() => ({ status: 201, text: JSON.stringify({ resultCount: lines.length, block: wrap(lines) }) }));
+  h.ctx.recallMemory('when');
+  const answer = h.sent.at(-1)[2];
+  assert.equal(h.store.get('last_result'), answer);
+  assert.ok(Buffer.byteLength(answer) <= 252);
+  assert.equal(Buffer.from(answer).toString(), answer);
+  assert.match(answer, / UTC\n- こ/);
+});
+
+test('an interrupted response is an error and cannot overwrite the cache', () => {
+  const h = harness(() => ({ status: 201, text: JSON.stringify({ resultCount: 1, block: wrap(['partial']).slice(0,-10) }) }));
+  h.store.set('last_result', 'last verified');
+  h.ctx.recallMemory('test');
+  assert.match(h.sent.at(-1)[3] || '', /Unexpected reply/);
+  assert.equal(h.store.get('last_result'), 'last verified');
+});
+
+test('authorization failures cannot replay the previously readable account offline', () => {
+  for (const status of [401, 403]) {
+    for (const operation of ['recall', 'check']) {
+      let reply = { status, text: '{}' };
+      const h = harness(() => reply);
+      h.store.set('last_result', 'Previously readable');
+      h.store.set('ci_api_key', 'no-longer-authorized');
+      if (operation === 'check') h.ctx.runConnectionCheck();
+      else h.ctx.recallMemory('test');
+      assert.equal(h.store.has('last_result'), false);
+      assert.ok(h.sent.some((message) => message[6]));
+      reply = 'network';
+      h.ctx.recallMemory('test');
+      assert.doesNotMatch(JSON.stringify(h.sent), /Previously readable/);
+    }
   }
 });

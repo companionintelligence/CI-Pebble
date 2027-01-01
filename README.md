@@ -65,7 +65,7 @@ the Memory you host, and the answer comes back with a short buzz.
 |---|---|
 | **Recall** | The latest from your Memory in one press. |
 | **Ask** | Pick a question, or speak your own on watches with a microphone. Your Memory searches what you saved and returns the lines that match. |
-| **Last answer** | The last complete answer stays on the watch with its retrieval time in UTC. A failed, partial or empty search leaves it intact. |
+| **Last answer** | The last complete answer stays on the watch with its retrieval time in UTC. Outages, partial results and empty searches leave it intact. Changing your server or key, or receiving a denial from Memory, clears the phone copy and requests removal from the watch. If the watch is offline its copy remains until it reconnects and receives the clear message. |
 | **Connection check** | After you save settings, the phone tells you what works: Recall and Ask, watch registration, location sync. |
 | **Location sync** | Off by default. Every 15 minutes it can send one location sample to your Memory. |
 
