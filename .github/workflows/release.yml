@@ -59,7 +59,7 @@ jobs:
         run: node scripts/check-version.mjs "$VERSION"
       # The watch app's own tests. test/site.test.mjs belongs to the website, not to this bundle.
       - name: Companion and release tests
-        run: node --test test/companion.test.mjs test/release.test.mjs
+        run: node --test test/companion.test.mjs test/watch-cache.test.mjs test/release.test.mjs
       - name: Brand files match the pinned canon
         run: npm run brand:check
       - uses: astral-sh/setup-uv@v5
@@ -145,5 +145,5 @@ jobs:
             echo "- Not tested on a watch by this workflow."
           } > notes.md
           gh release create "$tag" "$file" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
-            --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
+            --target "$GITHUB_SHA" --title "Companion Memory for Pebble $tag" --notes-file notes.md
           echo "Created draft pre-release $tag. Nothing is public until it is published." >> "$GITHUB_STEP_SUMMARY"

@@ -199,14 +199,15 @@ warnings, all from the generated brand block in the companion.
 
 ## Releasing
 
-Bump `version` in `package.json`, `versionLabel` in `appinfo.json` and `APP_VERSION` in
-`src/js/pebble-js-app.js` (what the phone reports to Memory), then run the **Release** workflow
+Use the same bare `X.Y.Z` for `version` in `package.json` and `APP_VERSION` in
+`src/js/pebble-js-app.js`. The firmware stores only `X.Y`, so `appinfo.json` also accepts
+that shorter `versionLabel`. Then run the **Release** workflow
 (Actions, Release, Run workflow) with that version.
 
 | Dry run | What happens |
 |---|---|
 | Ticked (default) | Tests, builds every platform, checks the version inside the bundle, uploads the `.pbw` as an artifact. |
-| Unticked, on `main` only | The same, then a **draft** GitHub pre-release `vX.Y.Z` with `companion-memory-X.Y.Z.pbw`. It refuses if that tag or release exists. |
+| Unticked, on `main` only | The same, then a **draft** GitHub pre-release `Companion Memory for Pebble vX.Y.Z` tagged `vX.Y.Z` with `companion-memory-X.Y.Z.pbw`. It refuses if that tag or release exists. |
 
 Publishing the draft and uploading to the Rebble store are done by hand ([listing copy](docs/appstore-listing.md)).
 It stays a pre-release when published unless you untick that; do so once it has been tried on a watch.

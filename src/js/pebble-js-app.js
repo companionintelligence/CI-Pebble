@@ -73,7 +73,7 @@ var POSITION_STATS_PATH = '/api/position/stats';
 var DEVICE_TYPE = 'smartwatch';
 var DEVICE_NAME = 'Pebble Watch';
 /* Bump with package.json and appinfo.json; scripts/check-version.mjs checks it. */
-var APP_VERSION = '1.0';
+var APP_VERSION = '1.0.0';
 
 /* ---- memory.recall request limits (mirrors CI-Server's recallSchema) ----- */
 var RECALL_QUERY_MAX_LEN = 2000;
